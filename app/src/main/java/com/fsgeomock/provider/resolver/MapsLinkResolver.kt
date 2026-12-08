@@ -4,18 +4,24 @@ import com.fsgeomock.provider.model.ResolveResult
 import com.fsgeomock.provider.model.ResolvedLocation
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.Dns
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.dnsoverhttps.DnsOverHttps
 import java.io.IOException
+import java.net.InetAddress
 import java.net.URI
 import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.TimeUnit
 
 class MapsLinkResolver(
-    private val httpClient: OkHttpClient = defaultClient()
+    private val customClient: OkHttpClient? = null
 ) {
+
+    private val httpClient: OkHttpClient by lazy { customClient ?: defaultClient() }
 
     suspend fun resolve(rawInput: String): ResolveResult = withContext(Dispatchers.IO) {
         val trimmed = rawInput.trim()
@@ -318,11 +324,51 @@ class MapsLinkResolver(
         private val CANONICAL_MAPS_URL_REGEX = Regex("""https://www\.google\.com/maps/[^"'<>\s]+""", RegexOption.IGNORE_CASE)
         private val PLACE_NAME_REGEX = Regex("""/maps/place/([^/]+)""", RegexOption.IGNORE_CASE)
 
+        private fun buildResilientDns(): Dns {
+            val bootstrapClient = OkHttpClient.Builder()
+                .connectTimeout(8, TimeUnit.SECONDS)
+                .readTimeout(8, TimeUnit.SECONDS)
+                .build()
+
+            val googleDoh = DnsOverHttps.Builder()
+                .client(bootstrapClient)
+                .url("https://dns.google/dns-query".toHttpUrl())
+                .bootstrapDnsHosts(
+                    InetAddress.getByName("8.8.8.8"),
+                    InetAddress.getByName("8.8.4.4")
+                )
+                .includeIPv6(true)
+                .build()
+
+            val cloudflareDoh = DnsOverHttps.Builder()
+                .client(bootstrapClient)
+                .url("https://cloudflare-dns.com/dns-query".toHttpUrl())
+                .bootstrapDnsHosts(
+                    InetAddress.getByName("1.1.1.1"),
+                    InetAddress.getByName("1.0.0.1")
+                )
+                .includeIPv6(true)
+                .build()
+
+            return Dns { hostname ->
+                runCatching { googleDoh.lookup(hostname) }
+                    .getOrNull()
+                    ?.takeIf { it.isNotEmpty() }
+                    ?: runCatching { cloudflareDoh.lookup(hostname) }
+                        .getOrNull()
+                        ?.takeIf { it.isNotEmpty() }
+                    ?: Dns.SYSTEM.lookup(hostname)
+            }
+        }
+
         fun defaultClient(): OkHttpClient = OkHttpClient.Builder()
+            .dns(buildResilientDns())
             .followRedirects(false)
             .followSslRedirects(false)
-            .connectTimeout(8, TimeUnit.SECONDS)
-            .readTimeout(8, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(true)
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(15, TimeUnit.SECONDS)
+            .callTimeout(25, TimeUnit.SECONDS)
             .build()
     }
 }
