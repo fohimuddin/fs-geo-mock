@@ -1,0 +1,8 @@
+<resources>
+    <string name="app_name">F\'s Geo Mock</string>
+    <string name="share_action_label">Mock Location with F\'s Geo Mock</string>
+    <string name="notification_channel_name">Mock Location Service</string>
+    <string name="notification_channel_desc">Displays active mocked GPS coordinates with a quick Stop action.</string>
+    <string name="notification_title">Mock Location Active</string>
+    <string name="notification_action_stop">Stop</string>
+</resources>
