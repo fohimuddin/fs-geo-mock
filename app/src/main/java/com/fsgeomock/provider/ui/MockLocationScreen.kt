@@ -272,10 +272,8 @@ fun MockLocationScreen(
                     )
 
                     Text(
-                        text = "1. Open Android Settings -> About phone and tap Build number 7 times to unlock Developer options.
-" +
-                            "2. Go to Settings -> System -> Developer options -> Select mock location app.
-" +
+                        text = "1. Open Android Settings -> About phone and tap Build number 7 times to unlock Developer options.\n" +
+                            "2. Go to Settings -> System -> Developer options -> Select mock location app.\n" +
                             "3. Choose F's Geo Mock from the list and return to this screen.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
