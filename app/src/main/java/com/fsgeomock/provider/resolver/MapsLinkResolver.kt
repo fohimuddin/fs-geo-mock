@@ -75,7 +75,7 @@ class MapsLinkResolver(
                     .header("Accept-Language", "en-US,en;q=0.9")
                     .build()
 
-                httpClient.newCall(request).execute().use { response ->
+                val shouldFollowRedirect = httpClient.newCall(request).execute().use { response ->
                     val statusCode = response.code
                     if (statusCode in 300..399) {
                         val locationHeader = response.header("Location")
@@ -99,13 +99,14 @@ class MapsLinkResolver(
                         extractCoordinatesFromUrl(currentUrl)?.let { parsed ->
                             return@withContext ResolveResult.Success(parsed)
                         }
+                        true
                     } else if (response.isSuccessful) {
                         val contentType = response.header("Content-Type").orEmpty()
                         if (contentType.contains("text/html", ignoreCase = true)) {
                             // Read bounded HTML snippet in case coords only appear in meta/canonical tags
                             finalHtmlBody = response.peekBody(MAX_HTML_PEEK_BYTES).string()
                         }
-                        break
+                        false
                     } else {
                         return@withContext ResolveResult.Error(
                             message = "Google Maps returned HTTP $statusCode while expanding the link.",
@@ -113,6 +114,7 @@ class MapsLinkResolver(
                         )
                     }
                 }
+                if (!shouldFollowRedirect) break
             }
         } catch (e: IOException) {
             return@withContext ResolveResult.Error(
