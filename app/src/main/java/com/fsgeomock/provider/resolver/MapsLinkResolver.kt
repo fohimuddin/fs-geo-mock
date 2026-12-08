@@ -350,14 +350,16 @@ class MapsLinkResolver(
                 .includeIPv6(true)
                 .build()
 
-            return Dns { hostname ->
-                runCatching { googleDoh.lookup(hostname) }
-                    .getOrNull()
-                    ?.takeIf { it.isNotEmpty() }
-                    ?: runCatching { cloudflareDoh.lookup(hostname) }
+            return object : Dns {
+                override fun lookup(hostname: String): List<InetAddress> {
+                    return runCatching { googleDoh.lookup(hostname) }
                         .getOrNull()
                         ?.takeIf { it.isNotEmpty() }
-                    ?: Dns.SYSTEM.lookup(hostname)
+                        ?: runCatching { cloudflareDoh.lookup(hostname) }
+                            .getOrNull()
+                            ?.takeIf { it.isNotEmpty() }
+                        ?: Dns.SYSTEM.lookup(hostname)
+                }
             }
         }
 
